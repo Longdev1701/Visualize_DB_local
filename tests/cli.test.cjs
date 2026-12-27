@@ -434,3 +434,37 @@ test('Smart --auto-link avoids noisy measure/name links while keeping genuine ke
  assert.ok(state.autoLinksApplied.some(l => l.from === 'giao-hang.ma_kh' && l.to === 'thanh_vien.id'),
   'Expected giao-hang.ma_kh -> thanh_vien.id in: ' + JSON.stringify(state.autoLinksApplied))
 })
+
+test('Auto-link never connects generic id<->id or sibling FK columns across multi-table SQL + CSV/NDJSON', async () => {
+ const dir = makeTempDir()
+ try {
+  const sqlFile = path.join(dir, 'erp.sql')
+  const csvFile = path.join(dir, 'carriers.csv')
+  const ndjsonFile = path.join(dir, 'events.ndjson')
+  fs.writeFileSync(sqlFile, `
+   CREATE TABLE roles (id INT PRIMARY KEY, name VARCHAR(40));
+   CREATE TABLE users (id INT PRIMARY KEY, role_id INT REFERENCES roles(id));
+   CREATE TABLE orders (id INT PRIMARY KEY, user_id INT REFERENCES users(id));
+   CREATE TABLE shipments (id INT PRIMARY KEY, order_id INT REFERENCES orders(id), carrier_code VARCHAR(20));
+   CREATE TABLE payments (id INT PRIMARY KEY, order_id INT REFERENCES orders(id));
+   INSERT INTO roles VALUES (1, 'admin'), (2, 'user');
+   INSERT INTO users VALUES (1, 1), (2, 2);
+   INSERT INTO orders VALUES (10, 1), (11, 2);
+   INSERT INTO shipments VALUES (100, 10, 'GHTK'), (101, 11, 'GHN');
+   INSERT INTO payments VALUES (200, 10), (201, 11);
+  `)
+  fs.writeFileSync(csvFile, 'carrier_code,title\nGHTK,Fast\nGHN,Express\n')
+  fs.writeFileSync(ndjsonFile, '{"ev_id":1,"user_id":1}\n{"ev_id":2,"user_id":2}\n')
+
+  const state = await loadSources([sqlFile, csvFile, ndjsonFile], { autoLink: true, minScore: 80 })
+  const pairs = state.autoLinksApplied.map(l => `${l.from}->${l.to}`)
+  // Must NOT link generic PK id<->id (roles.id <-> users.id) or sibling FKs (payments.order_id <-> shipments.order_id)
+  assert.ok(!pairs.some(p => p.includes('roles.id') && p.includes('users.id')), 'Should not link id<->id: ' + pairs)
+  assert.ok(!pairs.some(p => p.includes('payments.order_id') && p.includes('shipments.order_id')), 'Should not link sibling FKs: ' + pairs)
+  // Must cleanly link cross-format CSV & NDJSON tables
+  assert.ok(pairs.some(p => p.includes('carriers.carrier_code') && p.includes('shipments.carrier_code')), 'Missing CSV link: ' + pairs)
+  assert.ok(pairs.some(p => p.includes('events.user_id') && p.includes('users.id')), 'Missing NDJSON link: ' + pairs)
+ } finally {
+  fs.rmSync(dir, { recursive: true, force: true })
+ }
+})

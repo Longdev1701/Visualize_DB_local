@@ -192,6 +192,8 @@ function applyAutoLinks(state, minScore = 80) {
 
  for (const s of suggestions) {
   if (s.score < minScore) continue
+  // Never add secondary inferred edges onto a child column that already has a resolved FK
+  if (s.child.cols[s.cCol]?.ref) continue
   const childColKey = `${s.child.id}:${s.cCol}`
   if (usedChildCols.has(childColKey)) continue
   const pairKey = s.parent.id < s.child.id ? `${s.parent.id}:${s.child.id}` : `${s.child.id}:${s.parent.id}`

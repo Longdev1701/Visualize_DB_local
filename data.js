@@ -434,6 +434,8 @@ function suggestRelationships(tables,links){
  }
  const relatedName=(a,b,tableA,tableB)=>{
   const na=norm(a),nb=norm(b),ta=norm(tableA),tb=norm(tableB)
+  // Never match generic primary key 'id' <-> 'id' across two different tables
+  if(na==='id'&&nb==='id')return false
   if(na===nb&&na.length>=2)return true
   const stems=t=>{
    const out=[t]
@@ -455,6 +457,11 @@ function suggestRelationships(tables,links){
      if(links.some(e=>sameLink(e,A.id,i,B.id,j)))continue
      const cA=A.cols[i],cB=B.cols[j]
      if(cA.type==='BOOL'||cB.type==='BOOL')continue
+     // Skip generic 'id' <-> 'id' and sibling FK columns that already reference a parent table
+     if(norm(cA.name)==='id'&&norm(cB.name)==='id')continue
+     if(cA.ref&&cB.ref)continue
+     if((cA.ref&&!cB.pk&&!cB.unique)||(cB.ref&&!cA.pk&&!cA.unique))continue
+     if(cA.pk&&cB.pk&&norm(cA.name)!==norm(cB.name))continue
      if((isMeasureOrAttr(cA.name)&&!cA.pk&&!cA.unique&&!cA.fk)||(isMeasureOrAttr(cB.name)&&!cB.pk&&!cB.unique&&!cB.fk))continue
      const nameMatch=relatedName(cA.name,cB.name,A.name,B.name)
      const keyPair=isKeyLike(cA)&&isKeyLike(cB)
@@ -483,6 +490,7 @@ function suggestRelationships(tables,links){
      const bUnique=indexStore.unique(B,[j])||mapB.repeated===0
      if(!nameMatch&&(Math.max(covA,covB)<0.8||overlap<2))continue
      if(nameMatch&&Math.max(covA,covB)<0.3)continue
+     if(!cA.pk&&!cB.pk&&!cA.unique&&!cB.unique&&overlap<2)continue
      if(cA.type==='DATE'&&!nameMatch)continue
      let parent=A,pCol=i,child=B,cCol=j,kind='FK',cov=covB
      if(cB.pk&&!cA.pk){parent=B;pCol=j;child=A;cCol=i;cov=covA}

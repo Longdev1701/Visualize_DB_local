@@ -1,0 +1,72 @@
+﻿<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DataMap • Sơ đồ dữ liệu CSV, Excel, JSON và SQL</title>
+<link rel="stylesheet" href="style.css">
+<header>
+<button id="toggle" title="Danh sách bảng" data-icon="panel"></button>
+<strong class="brand"><svg viewBox="0 0 36 36" width="36" height="36"><rect width="36" height="36" rx="10" fill="#6654e9"/><path fill="white" d="m6 13 12-6 12 6-12 6z"/><path d="m7 18 11 5.5L29 18M7 23l11 5.5L29 23" fill="none" stroke="white" stroke-width="2.3" stroke-linejoin="round"/></svg>DataMap</strong>
+<div class="divider"></div>
+<button id="workspaceBtn" class="workspace-pill" title="Chuyển đổi hoặc quản lý nhiều sơ đồ" data-icon="folder"><span id="workspaceName">Sơ đồ chính</span></button>
+<span id="saved"></span>
+<div class="space"></div>
+<div class="history-group">
+ <button id="undo" title="Hoàn tác (Ctrl+Z)" data-icon="undo" disabled></button>
+ <button id="redo" title="Làm lại (Ctrl+Y)" data-icon="redo" disabled></button>
+</div>
+<button id="fontSize" title="Đổi cỡ chữ hiển thị (Vừa / Lớn / Rất lớn)" data-icon="font"></button>
+<button id="themeToggle" title="Chuyển chế độ Sáng / Tối" data-icon="moon"></button>
+<button id="project" title="Xuất SQL/HTML/SVG/PNG/JSON, sao lưu hoặc thử mẫu FED" data-icon="download"></button>
+<button id="help" title="Hướng dẫn & Phím tắt" data-icon="help"></button>
+<button id="arrange" class="outline" data-icon="layout"><span>Sắp xếp</span></button>
+<button id="sql" class="outline" data-icon="sql" title="Dán lệnh hoặc mở tệp SQL"><span><span class="import-label">Nhập </span>SQL</span></button>
+<div class="split-import">
+ <button id="import" class="primary" data-icon="upload" title="Nhập CSV, Excel (.xlsx) hoặc JSON"><span><span class="import-label">Nhập </span>tệp</span></button>
+ <button id="csvWizardBtn" class="primary split-caret" data-icon="sliders" title="Tùy chỉnh nhập CSV nâng cao (bỏ dòng đầu, chọn cột, giới hạn dòng)"></button>
+</div>
+<input type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.json,.ndjson,.jsonl" hidden id="files">
+<input type="file" accept=".csv,.tsv,.txt" hidden id="wizardFile">
+</header>
+<main>
+<aside>
+<section><h3>Bảng dữ liệu <small id="count"></small><button title="Tạo bảng trống" data-icon="plus" id="create"></button></h3>
+<label class="search"><i data-icon="search"></i><input placeholder="Tìm bảng, cột, khóa, IDX... (Ctrl+F)" id="find"></label>
+<div id="groupFilters" class="group-filters" hidden></div>
+<div id="tables"></div></section>
+<section><h3>Liên kết <small id="total"></small><button id="suggestLinks" title="Gợi ý liên kết tự động từ dữ liệu" data-icon="spark"></button><button id="add" title="Thêm liên kết" data-icon="plus"></button></h3><div id="links"></div></section>
+<div class="space"></div>
+<div id="demo"><b data-icon="spark">Dữ liệu mẫu</b><p>Thử kéo bảng, giữ Shift chọn nhiều bảng hoặc chọn hai cột để nối.</p><button id="clearDemo">Xóa dữ liệu mẫu</button></div>
+</aside>
+<div id="board">
+<div id="world"><svg id="lines"></svg><div id="notes"></div><div id="cards"></div></div>
+<div class="float tools">
+ <button data-icon="pointer" title="Chọn và di chuyển (V)" id="pointer"></button>
+ <button data-icon="hand" title="Kéo mặt phẳng (H)" id="hand"></button>
+ <div class="divider"></div>
+ <button data-icon="link" id="connect" title="Chọn hai cột để nối (C)">Nối cột</button>
+ <button data-icon="note" id="addNote" title="Thêm ghi chú dán trên sơ đồ (N)"><span>Ghi chú</span></button>
+ <div class="divider"></div>
+ <button data-icon="eye" id="preview" title="Xem từng dòng ngay trên sơ đồ" aria-pressed="false">Hiện dữ liệu</button>
+ <button data-icon="compact" id="density" title="Thu gọn các bảng dài" aria-label="Thu gọn các bảng dài" aria-pressed="false"><span>Thu gọn</span></button>
+</div>
+<div id="hint"></div>
+<div class="float zoom"><button id="minus" title="Thu nhỏ (-)" data-icon="minus"></button><button id="scale" title="Về 100% (0)"></button><button id="plus" title="Phóng to (+)" data-icon="plus"></button><div class="divider"></div><button id="fit" title="Vừa màn hình (F)" data-icon="fit"></button></div>
+<button id="clearWorkspace" type="button" class="float" data-icon="trash" title="Giữ và kéo để xóa toàn bộ sơ đồ" hidden>Kéo để xóa tất cả</button>
+<svg class="float" id="map" viewBox="0 0 160 96"></svg>
+<div id="empty"><h2>Thả tệp CSV, Excel (.xlsx), JSON hoặc SQL vào đây</h2><button class="primary" data-icon="plus" id="start">Chọn tệp dữ liệu</button><button data-icon="sql" id="startSQL">Dán lệnh SQL</button><button id="restore">Mở dữ liệu mẫu</button></div>
+<div id="drop">Thả tệp CSV, Excel (.xlsx), JSON hoặc SQL để thêm bảng</div>
+<div id="clearTarget" data-icon="trash" hidden>Thả vào đây để xóa tất cả</div>
+</div>
+</main>
+<div id="loadingOverlay" hidden role="status" aria-live="polite">
+ <div class="loading-card">
+  <strong id="loadingTitle">Đang đọc tệp…</strong>
+  <small id="loadingSub"></small>
+  <div class="loading-track"><div id="loadingBar"></div></div>
+  <div class="loading-foot"><span id="loadingMeta">0%</span><button type="button" id="loadingCancel" class="outline">Hủy</button></div>
+ </div>
+</div>
+<dialog></dialog><div id="toast" role="status"></div>
+<script src="indexes.js"></script><script src="data.js"></script><script src="sql.js"></script><script src="storage.js"></script><script src="panels.js"></script><script src="app.js"></script>
+</html>

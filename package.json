@@ -1,0 +1,17 @@
+{
+  "name": "datamap-visualize",
+  "version": "1.0.0",
+  "description": "Zero-dependency local & CLI visualizer for CSV, Excel (.xlsx), JSON/NDJSON, and SQL schemas/data into standalone interactive HTML & SVG ERD diagrams.",
+  "bin": {
+    "datamap": "./cli.cjs"
+  },
+  "scripts": {
+    "start": "node server.cjs",
+    "cli": "node cli.cjs",
+    "test": "node --test tests/data.test.cjs tests/keys.test.cjs tests/sql.test.cjs tests/indexes.test.cjs tests/schema.test.cjs tests/features.test.cjs tests/large.test.cjs tests/cli.test.cjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {}
+}

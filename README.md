@@ -113,6 +113,10 @@ datamap push new_metrics.sql --mode merge --message "Thêm bảng thống kê Q4
 cat top_users.csv | datamap push --stdin csv --name "top_users" --mode merge
 ```
 
+### Tích hợp trực tiếp với Antigravity
+- **Theo dự án (Workspace Skill)**: Repo đã tích hợp sẵn [.agents/skills/datamap-cli/SKILL.md](.agents/skills/datamap-cli/SKILL.md) — mở dự án bằng Antigravity là Agent tự động nhận diện skill `datamap-cli`.
+- **Dùng chung mọi dự án trên máy (Global Skill)**: Chạy `npm link` một lần và copy tệp `SKILL.md` vào `~/.agents/skills/datamap-cli/SKILL.md`. Từ đó ở bất kỳ repo nào bạn chỉ cần nhắn *"dùng DataMap vẽ ERD các tệp SQL/CSV này ra HTML"* hoặc *"đối chiếu 2 tệp CSV và xuất báo cáo HTML"*, Antigravity sẽ tự chạy `datamap inspect` → `datamap check` → `datamap render`.
+
 > **Mã thoát (Exit Codes)**: `0` thành công · `1` lỗi cú pháp/tham số/tệp · `2` phát hiện lỗi khóa (`check --strict`) hoặc phát hiện lệch dữ liệu (`compare --strict`).
 
 ---
@@ -221,6 +225,7 @@ DB_Visualize/
 │   └── bundler.cjs     # Bộ đóng gói Single-File HTML (--mode app & --mode report)
 ├── package.json        # Khai báo bin 'datamap' & scripts test (dependencies: {})
 ├── SKILL.md            # Hướng dẫn tích hợp chuẩn cho Cloud & Local AI Agents
+├── .agents/skills/datamap-cli/SKILL.md  # Skill tự động phát hiện cho Antigravity
 ├── docs/               # Ảnh minh họa và dữ liệu mẫu (.sql, .csv)
 └── tests/              # 8 bộ test tự động (90 test case) chạy bằng node --test
 ```

@@ -420,7 +420,7 @@ dialog.key-editor{width:min(1060px,96vw);max-height:94dvh;padding:20px 24px;scro
 .column-head{font-weight:600;color:var(--text-sub);font-size:12px;padding-bottom:6px}
 .column-edit input,.column-edit select,.reference select,.federated input,.federated select,.col-extras input[type=text]{padding:7px 10px;font-size:13px;min-height:34px}
 .column-item{padding:4px 0;border-bottom:1px solid var(--border-soft)}
-.key-editor #columns{max-height:min(46dvh,450px);flex-shrink:1;min-height:90px;padding:2px 6px 2px 2px;margin:0 -6px 0 -2px;scrollbar-width:thin}
+.key-editor #columns{max-height:min(44dvh,420px);overflow:auto;flex-shrink:1;min-height:90px;padding:2px 6px 2px 2px;margin:0 -6px 0 -2px;scrollbar-width:thin}
 .key-toggles{gap:4px;display:flex;flex-wrap:nowrap}
 .key-toggles .key-badge{min-width:38px;height:33px;border-radius:7px;font-size:11.5px;border:1.5px solid var(--key-border)}
 .key-toggles .key-badge[aria-pressed="false"]{background:var(--surface);color:var(--mute);border-color:var(--border);font-weight:500}

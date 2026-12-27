@@ -117,6 +117,8 @@ cat top_users.csv | datamap push --stdin csv --name "top_users" --mode merge
 - **Theo dự án (Workspace Skill)**: Repo đã tích hợp sẵn [.agents/skills/datamap-cli/SKILL.md](.agents/skills/datamap-cli/SKILL.md) — mở dự án bằng Antigravity là Agent tự động nhận diện skill `datamap-cli`.
 - **Dùng chung mọi dự án trên máy (Global Skill)**: Chạy `npm link` một lần và copy tệp `SKILL.md` vào `~/.agents/skills/datamap-cli/SKILL.md`. Từ đó ở bất kỳ repo nào bạn chỉ cần nhắn *"dùng DataMap vẽ ERD các tệp SQL/CSV này ra HTML"* hoặc *"đối chiếu 2 tệp CSV và xuất báo cáo HTML"*, Antigravity sẽ tự chạy `datamap inspect` → `datamap check` → `datamap render`.
 
+![Báo cáo HTML độc lập 1 tệp xuất từ DataMap CLI chế độ tối kèm sơ đồ SVG và Thống kê cột](docs/cli-report.png)
+
 > **Mã thoát (Exit Codes)**: `0` thành công · `1` lỗi cú pháp/tham số/tệp · `2` phát hiện lỗi khóa (`check --strict`) hoặc phát hiện lệch dữ liệu (`compare --strict`).
 
 ---
@@ -131,6 +133,8 @@ cat top_users.csv | datamap push --stdin csv --name "top_users" --mode merge
 - **Tối ưu sơ đồ nhiều bảng/cột**: Tự bật **Chế độ Tổng quan (Semantic Zoom)** khi thu nhỏ dưới `46%`, lọc **Chỉ khóa** hoặc tìm cột ngay trên từng thẻ, ẩn/hiện bảng hoặc lọc theo nhóm màu ở thanh bên, và dán **Ghi chú (Sticky Notes)** bằng phím `N`.
 - **Nhãn quan hệ trên đường nối**: Hiển thị trực tiếp lực lượng quan hệ (`1:1`, `1:N`, `N:1`, `N:M`, `FED`), tách làn cho nhiều đường nối song song và tự làm mờ vùng không liên quan (Focus Dimming) khi chọn bảng.
 
+![Chế độ tối (Dark Mode), xem dữ liệu trực tiếp trên thẻ và ghi chú dán trên sơ đồ](docs/dark-mode-notes.png)
+
 ![Bảng giao hàng tự giãn để hiện mã tra cứu và ghi chú nhiều dòng](docs/du-lieu-dai.png)
 
 ### 2. Nhập CSV / Excel / JSON & Bảng dữ liệu nâng cao (Data Grid)
@@ -143,6 +147,8 @@ cat top_users.csv | datamap push --stdin csv --name "top_users" --mode merge
   - **Khung chi tiết dòng (Side Row Inspector)**: Xem đầy đủ nội dung ô dài, tự format JSON, bấm phím `↑` / `↓` duyệt nhanh từng dòng.
   - **Thống kê cột (Column Profiling)**: Tỷ lệ trống, số giá trị duy nhất, Min/Max và top giá trị phổ biến nhất.
   - **Làm sạch dữ liệu hàng loạt (`⚡ Làm sạch`)**: Cắt khoảng trắng thừa, xóa dòng trống, xóa dòng trùng, điền giá trị vào ô trống, tìm & thay thế, chuẩn hóa chữ HOA/thường/Tiêu đề.
+
+![Bảng dữ liệu nâng cao kèm tô màu dòng lỗi khóa, khung chi tiết dòng và bộ lọc từng cột](docs/data-grid-profiling.png)
 
 Thử nhanh tính năng CSV với tệp mẫu [docs/giao-hang.csv](docs/giao-hang.csv).
 

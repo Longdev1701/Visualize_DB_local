@@ -56,6 +56,8 @@ function buildAppHTML(state, opts = {}) {
  layoutTables(tables, links, {
   compact: !!opts.compact,
   repack: !!opts.repack,
+  layout: opts.layout || 'layered',
+  spacing: opts.spacing || 'normal',
   notes
  })
 
@@ -66,6 +68,9 @@ function buildAppHTML(state, opts = {}) {
   theme: opts.theme === 'dark' ? 'dark' : opts.theme === 'light' ? 'light' : null,
   preview: !!opts.preview,
   compact: !!opts.compact,
+  layout: opts.layout || 'layered',
+  spacing: opts.spacing || 'normal',
+  autoLayout: (opts.layout || 'layered') !== 'grid',
   readonlyStorage: true,
   truncatedTables,
   generatedAt: new Date().toISOString(),
@@ -127,7 +132,13 @@ function buildReportHTML(state, opts = {}) {
  const title = opts.title || 'Báo cáo DataMap'
  const sampleLimit = opts.noRows ? 0 : (Number.isFinite(opts.sampleRows) ? opts.sampleRows : 100)
 
- const svg = renderSVG(tables, links, notes, { dark, compact: !!opts.compact, repack: !!opts.repack })
+ const svg = renderSVG(tables, links, notes, {
+  dark,
+  compact: !!opts.compact,
+  repack: !!opts.repack,
+  layout: opts.layout || 'layered',
+  spacing: opts.spacing || 'normal'
+ })
  const byId = new Map(tables.map(t => [t.id, t]))
 
  let issuesTotal = 0
@@ -239,6 +250,9 @@ body.dark .btn{border-color:#303854}
 .null{opacity:.5;font-style:italic}
 .notes-bar{display:flex;gap:8px;flex-wrap:wrap;padding:6px 14px;background:#fffbe6;border-bottom:1px solid #f0e3a0;font-size:12.5px}
 body.dark .notes-bar{background:#2e2812;border-color:#52461d}
+#svgInner svg .card,#svgInner svg .wire{cursor:pointer;transition:opacity .16s}
+#svgInner svg.focus-mode .card:not(.lit),#svgInner svg.focus-mode .wire:not(.lit){opacity:.14}
+#svgInner svg .wire.lit .wire-stroke{stroke-width:3.2;opacity:1}
 </style>
 </head>
 <body class="${dark ? 'dark' : ''}">
@@ -351,10 +365,41 @@ wrap.onwheel=e=>{
 };
 wrap.onpointerdown=e=>{
  const cardEl=e.target.closest('[data-table-id]');
- if(cardEl){cur=+cardEl.dataset.tableId;renderList();renderDetail();}
+ if(cardEl){cur=+cardEl.dataset.tableId;renderList();renderDetail();highlightTable(cur);}
  drag={x:e.clientX,y:e.clientY,tx,ty,id:e.pointerId};
  wrap.setPointerCapture(e.pointerId);wrap.classList.add('grab');
 };
+function clearHighlight(){
+ svgEl.classList.remove('focus-mode');
+ svgEl.querySelectorAll('.lit').forEach(el=>el.classList.remove('lit'));
+}
+function highlightTable(tid){
+ clearHighlight();
+ if(tid==null)return;
+ const related=new Set([String(tid)]);
+ svgEl.querySelectorAll('.wire').forEach(w=>{
+  const a=w.dataset.fromId,b=w.dataset.toId;
+  if(a===String(tid)||b===String(tid)){w.classList.add('lit');related.add(a);related.add(b);}
+ });
+ svgEl.querySelectorAll('.card').forEach(c=>{
+  if(related.has(c.dataset.tableId))c.classList.add('lit');
+ });
+ svgEl.classList.add('focus-mode');
+}
+svgEl.addEventListener('pointerover',e=>{
+ const c=e.target.closest('.card');
+ if(c){highlightTable(c.dataset.tableId);return;}
+ const w=e.target.closest('.wire');
+ if(w){
+  clearHighlight();
+  w.classList.add('lit');
+  svgEl.querySelectorAll('.card').forEach(card=>{
+   if(card.dataset.tableId===w.dataset.fromId||card.dataset.tableId===w.dataset.toId)card.classList.add('lit');
+  });
+  svgEl.classList.add('focus-mode');
+ }
+});
+svgEl.addEventListener('pointerleave',clearHighlight);
 wrap.onpointermove=e=>{
  if(!drag||drag.id!==e.pointerId)return;
  tx=drag.tx+(e.clientX-drag.x);ty=drag.ty+(e.clientY-drag.y);applyTx();

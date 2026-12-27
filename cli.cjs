@@ -52,6 +52,8 @@ TÙY CHỌN XUẤT HTML (render):
   -o, --out <path>         Đường dẫn tệp xuất (dùng '-' để ghi ra stdout; mặc định: datamap.html)
   --mode <app|report>      'app' (full DataMap Web App, mặc định) hoặc 'report' (báo cáo tĩnh nhẹ)
   --theme <light|dark>     Giao diện Sáng hoặc Tối mặc định
+  --layout <layered|grid>  Thuật toán bố cục: 'layered' phân tầng giảm cắt chéo (mặc định) hoặc 'grid'
+  --spacing <normal|wide>  Độ rộng hành lang giữa các bảng ('wide' thoáng hơn cho sơ đồ nhiều dây)
   --title <text>           Tiêu đề sơ đồ / báo cáo
   --preview                Bật sẵn chế độ xem dữ liệu từng dòng trên sơ đồ
   --compact                Thu gọn các bảng nhiều cột
@@ -70,7 +72,7 @@ VÍ DỤ NHANH:
 `
 
 const VALUE_FLAGS = new Set([
- 'out', 'o', 'mode', 'theme', 'title', 'sql', 'sql-file', 'stdin', 'name',
+ 'out', 'o', 'mode', 'theme', 'layout', 'spacing', 'title', 'sql', 'sql-file', 'stdin', 'name',
  'min-score', 'delimiter', 'skip-rows', 'max-rows', 'max-embed-rows',
  'sample-rows', 'encoding', 'format', 'f', 'port', 'p', 'host', 'url',
  'note', 'limit', 'message'
@@ -341,6 +343,8 @@ async function cmdRender(files, flags) {
  const renderOpts = {
   title: flags.title || (files.length === 1 ? path.parse(files[0]).name : 'DataMap'),
   theme: flags.theme,
+  layout: flags.layout || 'layered',
+  spacing: flags.spacing || 'normal',
   preview: !!flags.preview,
   compact: !!flags.compact,
   repack: !!flags.repack,
@@ -695,11 +699,17 @@ async function cmdExport(files, flags) {
  } else if (format === 'svg') {
   content = renderSVG(state.tables, state.links, state.notes, {
    theme: flags.theme,
+   layout: flags.layout || 'layered',
+   spacing: flags.spacing || 'normal',
    compact: !!flags.compact,
    repack: !!flags.repack
   })
  } else if (format === 'json') {
-  layoutTables(state.tables, state.links, { notes: state.notes })
+  layoutTables(state.tables, state.links, {
+   layout: flags.layout || 'layered',
+   spacing: flags.spacing || 'normal',
+   notes: state.notes
+  })
   const payload = {
    format: 'DataMap/1',
    tables: flags['no-rows'] ? state.tables.map(t => ({ ...t, rows: [] })) : state.tables,

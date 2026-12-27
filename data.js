@@ -423,6 +423,15 @@ function profileTable(table){
 function suggestRelationships(tables,links){
  const norm=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replaceAll('đ','d').replace(/[^a-z0-9]/g,'')
  const sameName=(a,b)=>norm(a)===norm(b)
+ const isMeasureOrAttr=name=>{
+  const n=norm(name)
+  return /^(ten|hoten|fullname|name|firstname|lastname|nguoinhan|mota|description|ghichu|note|notes|comment|status|trangthai|state|soluong|sodon|sohoadon|qty|quantity|count|amount|total|tongtien|tongchi|thanhtien|dongia|price|cost|salary|tonkho|stock|city|thanhpho|region|address|diachi|ngay|date|created|updated|createdat|updatedat|danhmuc|category)$/.test(n)
+ }
+ const isKeyLike=(col)=>{
+  if(col.pk||col.unique||col.fk||col.ak||col.sk||col.nk)return true
+  const raw=String(col.name||'').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replaceAll('đ','d')
+  return /^(id|ma|code|key|sku|uuid|guid|email)$|(^|_|-)(id|ma|code|key|sku|ref|no)$|^(id|ma|code)(_|-)/.test(raw)
+ }
  const relatedName=(a,b,tableA,tableB)=>{
   const na=norm(a),nb=norm(b),ta=norm(tableA),tb=norm(tableB)
   if(na===nb&&na.length>=2)return true
@@ -446,18 +455,21 @@ function suggestRelationships(tables,links){
      if(links.some(e=>sameLink(e,A.id,i,B.id,j)))continue
      const cA=A.cols[i],cB=B.cols[j]
      if(cA.type==='BOOL'||cB.type==='BOOL')continue
+     if((isMeasureOrAttr(cA.name)&&!cA.pk&&!cA.unique&&!cA.fk)||(isMeasureOrAttr(cB.name)&&!cB.pk&&!cB.unique&&!cB.fk))continue
      const nameMatch=relatedName(cA.name,cB.name,A.name,B.name)
+     const keyPair=isKeyLike(cA)&&isKeyLike(cB)
+     if(!nameMatch&&!keyPair)continue
      const compatible=cA.type===cB.type||(['INT','TEXT'].includes(cA.type)&&['INT','TEXT'].includes(cB.type))
      if(!compatible)continue
      const mapA=indexStore.lookup(A,[i]),mapB=indexStore.lookup(B,[j])
      if(!mapA.distinct||!mapB.distinct){
-      if(nameMatch&&(cA.pk||cB.pk||sameName(cA.name,cB.name))&&!/^(ten|name|mo_ta|ghi_chu|note|status|trang_thai|ngay|date|created|updated)/i.test(norm(cA.name))){
+      if(nameMatch&&(cA.pk||cB.pk||keyPair)){
        const aParent=cA.pk&&!cB.pk
        const parent=aParent?A:B,pCol=aParent?i:j,child=aParent?B:A,cCol=aParent?j:i
        const key=[parent.id,pCol,child.id,cCol].join(':')
        if(!seen.has(key)){
         seen.add(key)
-        results.push({parent,pCol,child,cCol,kind:'FK',score:70,overlap:0,childDistinct:0,reason:'Trùng tên cột & khóa cấu trúc (chưa có dữ liệu)'})
+        results.push({parent,pCol,child,cCol,kind:'FK',score:72,overlap:0,childDistinct:0,reason:'Trùng tên cột & khóa cấu trúc (chưa có dữ liệu)'})
        }
       }
       continue
@@ -473,14 +485,17 @@ function suggestRelationships(tables,links){
      if(nameMatch&&Math.max(covA,covB)<0.3)continue
      if(cA.type==='DATE'&&!nameMatch)continue
      let parent=A,pCol=i,child=B,cCol=j,kind='FK',cov=covB
-     if(bUnique&&!aUnique){parent=B;pCol=j;child=A;cCol=i;cov=covA}
+     if(cB.pk&&!cA.pk){parent=B;pCol=j;child=A;cCol=i;cov=covA}
+     else if(cA.pk&&!cB.pk){parent=A;pCol=i;child=B;cCol=j;cov=covB}
+     else if(bUnique&&!aUnique){parent=B;pCol=j;child=A;cCol=i;cov=covA}
      else if(aUnique&&bUnique){
       if(covA>covB){parent=B;pCol=j;child=A;cCol=i;cov=covA}
      }else if(!aUnique&&!bUnique){
       kind='FED';cov=Math.max(covA,covB)
      }
-     const score=Math.min(99,Math.round((cov*70)+(nameMatch?25:0)+(aUnique||bUnique?5:0)))
-     if(score<50)continue
+     const parentExplicitKey=!!(parent.cols[pCol].pk||parent.cols[pCol].unique)
+     const score=Math.min(99,Math.round((cov*68)+(nameMatch?25:(keyPair&&parentExplicitKey?12:0))+(aUnique||bUnique?6:0)))
+     if(score<55)continue
      const key=[parent.id,pCol,child.id,cCol].join(':')
      if(seen.has(key))continue
      seen.add(key)
@@ -488,7 +503,7 @@ function suggestRelationships(tables,links){
      results.push({
       parent,pCol,child,cCol,kind,score,overlap,
       childDistinct:child===A?mapA.distinct:mapB.distinct,
-      reason:(nameMatch?'Tên cột tương đồng · ':'')+'Khớp '+overlap.toLocaleString('vi-VN')+' giá trị ('+pct+'%)'
+      reason:(nameMatch?'Tên cột tương đồng · ':keyPair?'Cặp cột khóa · ':'')+'Khớp '+overlap.toLocaleString('vi-VN')+' giá trị ('+pct+'%)'
      })
     }
    }

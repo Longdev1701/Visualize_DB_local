@@ -187,11 +187,23 @@ function applyAutoLinks(state, minScore = 80) {
  state.links = Data.syncKeyLinks(state.tables, state.links)
  const suggestions = Data.suggestRelationships(state.tables, state.links)
  const applied = []
+ const usedChildCols = new Set()
+ const usedPairs = new Set(state.links.map(([a, , b]) => (a < b ? `${a}:${b}` : `${b}:${a}`)))
+
  for (const s of suggestions) {
   if (s.score < minScore) continue
-  if (s.kind === 'FK' && !s.child.cols[s.cCol].ref) {
+  const childColKey = `${s.child.id}:${s.cCol}`
+  if (usedChildCols.has(childColKey)) continue
+  const pairKey = s.parent.id < s.child.id ? `${s.parent.id}:${s.child.id}` : `${s.child.id}:${s.parent.id}`
+  // Avoid piling duplicate inferred links between an already-linked pair unless explicit name match
+  if (usedPairs.has(pairKey) && s.score < 92) continue
+
+  const parentIsUnique = DataIndexes.unique(s.parent, [s.pCol])
+  if (s.kind === 'FK' && !s.child.cols[s.cCol].ref && parentIsUnique) {
    s.child.cols[s.cCol].fk = true
    s.child.cols[s.cCol].ref = [s.parent.id, s.pCol]
+   usedChildCols.add(childColKey)
+   usedPairs.add(pairKey)
    applied.push({
     kind: 'FK',
     score: s.score,
@@ -201,8 +213,10 @@ function applyAutoLinks(state, minScore = 80) {
    })
   } else if (!state.links.some(e => Data.sameLink(e, s.parent.id, s.pCol, s.child.id, s.cCol))) {
    state.links.push([s.parent.id, s.pCol, s.child.id, s.cCol])
+   usedChildCols.add(childColKey)
+   usedPairs.add(pairKey)
    applied.push({
-    kind: s.kind,
+    kind: 'LINK',
     score: s.score,
     from: `${s.child.name}.${s.child.cols[s.cCol].name}`,
     to: `${s.parent.name}.${s.parent.cols[s.pCol].name}`,

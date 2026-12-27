@@ -356,3 +356,81 @@ test('Direct headless helpers produce valid SVG and HTML bundles', async () => {
  assert.equal(reportBundle.meta.tables, 3)
  assert.match(reportBundle.html, /class="dark"/)
 })
+
+test('Complex 12-table schema has zero card overlaps, zero badge overlaps, and zero badge-card overlaps', async () => {
+ const complexSQL = `
+  CREATE TABLE countries (id INT PRIMARY KEY, name VARCHAR(80));
+  CREATE TABLE users (id INT PRIMARY KEY, country_id INT REFERENCES countries(id), email VARCHAR(120) UNIQUE);
+  CREATE TABLE addresses (id INT PRIMARY KEY, user_id INT REFERENCES users(id), country_id INT REFERENCES countries(id), street VARCHAR(120));
+  CREATE TABLE categories (id INT PRIMARY KEY, parent_id INT REFERENCES categories(id), title VARCHAR(80));
+  CREATE TABLE brands (id INT PRIMARY KEY, name VARCHAR(80));
+  CREATE TABLE products (id INT PRIMARY KEY, category_id INT REFERENCES categories(id), brand_id INT REFERENCES brands(id), sku VARCHAR(40) UNIQUE);
+  CREATE TABLE coupons (id INT PRIMARY KEY, code VARCHAR(32) UNIQUE);
+  CREATE TABLE orders (
+   id INT PRIMARY KEY,
+   user_id INT REFERENCES users(id),
+   billing_addr_id INT REFERENCES addresses(id),
+   shipping_addr_id INT REFERENCES addresses(id),
+   coupon_id INT REFERENCES coupons(id),
+   total FLOAT
+  );
+  CREATE TABLE order_items (id INT PRIMARY KEY, order_id INT REFERENCES orders(id), product_id INT REFERENCES products(id), qty INT);
+  CREATE TABLE payments (id INT PRIMARY KEY, order_id INT REFERENCES orders(id), amount FLOAT);
+  CREATE TABLE shipments (id INT PRIMARY KEY, order_id INT REFERENCES orders(id), origin_addr_id INT REFERENCES addresses(id), dest_addr_id INT REFERENCES addresses(id));
+  CREATE TABLE audit_logs (id INT PRIMARY KEY, event_type VARCHAR(40), payload TEXT);
+ `
+ const state = await loadSources([], { sql: complexSQL })
+ assert.equal(state.tables.length, 12)
+ assert.ok(state.links.length >= 14, `Expected >= 14 FK links, got ${state.links.length}`)
+
+ const { layoutTables } = require('../cli/layout.cjs')
+ const { boxes } = layoutTables(state.tables, state.links, { layout: 'layered', spacing: 'wide', repack: true })
+ const rectList = [...boxes.values()]
+ assert.equal(rectList.length, 12)
+
+ // 1. Zero card-to-card overlaps (with at least 20px breathing room)
+ for (let i = 0; i < rectList.length; i++) {
+  for (let j = i + 1; j < rectList.length; j++) {
+   const a = rectList[i], b = rectList[j]
+   const overlap = a.x < b.x + b.w + 20 && b.x < a.x + a.w + 20 && a.y < b.y + b.h + 20 && b.y < a.y + a.h + 20
+   assert.equal(overlap, false, `Cards overlap: (${a.x},${a.y}) vs (${b.x},${b.y})`)
+  }
+ }
+
+ // 2. Render SVG and verify zero badge-to-badge & zero badge-to-card overlaps
+ const svg = renderSVG(state.tables, state.links, [], { dark: true, layout: 'layered', spacing: 'wide', repack: true })
+ assert.match(svg, /class="wire-halo"/)
+ assert.match(svg, /data-from-id=/)
+ const badges = []
+ const re = /data-bx="([^"]+)" data-by="([^"]+)" data-bw="([^"]+)" data-bh="([^"]+)"/g
+ let m
+ while ((m = re.exec(svg))) {
+  badges.push({ x: +m[1], y: +m[2], w: +m[3], h: +m[4] })
+ }
+ assert.equal(badges.length, state.links.length)
+
+ for (let i = 0; i < badges.length; i++) {
+  for (let j = i + 1; j < badges.length; j++) {
+   const a = badges[i], b = badges[j]
+   const hit = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+   assert.equal(hit, false, `Badges #${i} and #${j} overlap: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`)
+  }
+  for (const card of rectList) {
+   const a = badges[i]
+   const hit = a.x < card.x + card.w && card.x < a.x + a.w && a.y < card.y + card.h && card.y < a.y + a.h
+   assert.equal(hit, false, `Badge #${i} overlaps card: ${JSON.stringify(a)} vs ${JSON.stringify(card)}`)
+  }
+ }
+})
+
+test('Smart --auto-link avoids noisy measure/name links while keeping genuine key links', async () => {
+ const banHang = path.join(ROOT, 'docs', 'ban-hang.sql')
+ const giaoHang = path.join(ROOT, 'docs', 'giao-hang.csv')
+ const state = await loadSources([banHang, giaoHang], { autoLink: true, minScore: 80 })
+ // Should NOT auto-link non-key measure/name columns like ho_ten, so_hoa_don, or ghi_chu
+ assert.ok(!state.autoLinksApplied.some(l => /ho_ten|so_hoa_don|ghi_chu/.test(l.from + ' ' + l.to)),
+  'Unexpected noisy auto-links: ' + JSON.stringify(state.autoLinksApplied))
+ // Should cleanly link giao-hang.ma_kh -> thanh_vien.id
+ assert.ok(state.autoLinksApplied.some(l => l.from === 'giao-hang.ma_kh' && l.to === 'thanh_vien.id'),
+  'Expected giao-hang.ma_kh -> thanh_vien.id in: ' + JSON.stringify(state.autoLinksApplied))
+})

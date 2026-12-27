@@ -24,9 +24,9 @@ Use `datamap` (if linked via `npm link`) or `node cli.cjs` from the repository r
    # Add --strict to return exit code 2 when violations exist
    ```
 3. **Render a single-file interactive HTML diagram**:
-   - **Full Interactive Web App (`--mode app`, default)**:
+   - **Full Interactive Web App (`--mode app`, default)** — uses layered Sugiyama layout + channel routing + non-overlapping badges automatically (add `--spacing wide` for 8+ tables):
      ```bash
-     node cli.cjs render <files...> --auto-link --theme dark --title "Schema ERD" --out erd.html --json
+     node cli.cjs render <files...> --auto-link --spacing wide --theme dark --title "Schema ERD" --out erd.html --json
      ```
    - **Lightweight SVG + Profiling Report (`--mode report`)**:
      ```bash

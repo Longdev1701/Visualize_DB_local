@@ -61,6 +61,7 @@ const selectedIds=new Set()
 let preview=false
 let compact=false
 let sidebarColorFilter=-1
+let layoutSpacing='normal'
 const records=new Map()
 const sqlFolds=new WeakMap()
 const expandedCells=new Set()
@@ -246,11 +247,143 @@ function connectedOrder(list){
  return order
 }
 
+function layeredArrange(list,baseGapX,baseGapY){
+ const byId=new Map(list.map(t=>[t.id,t]))
+ const undir=new Map(list.map(t=>[t.id,new Set()]))
+ const validLinks=[]
+ for(const edge of links){
+  const [a,,b]=edge
+  if(a===b||!byId.has(a)||!byId.has(b))continue
+  undir.get(a).add(b);undir.get(b).add(a)
+  validLinks.push(edge)
+ }
+ const visited=new Set(),clusters=[],isolated=[]
+ for(const t of list){
+  if(visited.has(t.id))continue
+  const comp=[],q=[t];visited.add(t.id)
+  while(q.length){
+   const cur=q.shift();comp.push(cur)
+   for(const nbId of undir.get(cur.id))if(!visited.has(nbId)){visited.add(nbId);q.push(byId.get(nbId))}
+  }
+  if(comp.length===1)isolated.push(comp[0])
+  else clusters.push(comp)
+ }
+ clusters.sort((a,b)=>b.length-a.length||a[0].id-b[0].id)
+ const placed=new Map()
+ let cursorY=0
+ for(const comp of clusters){
+  const compIds=new Set(comp.map(t=>t.id))
+  const compEdges=validLinks.filter(([a,,b])=>compIds.has(a)&&compIds.has(b))
+  const outAdj=new Map(comp.map(t=>[t.id,new Set()]))
+  const inAdj=new Map(comp.map(t=>[t.id,new Set()]))
+  const rawPairs=new Set()
+  for(const [a,i,b,j] of compEdges){
+   const ta=byId.get(a),tb=byId.get(b)
+   let from=a,to=b
+   if(tb.cols[j]?.ref?.[0]===a){from=a;to=b}
+   else if(ta.cols[i]?.ref?.[0]===b){from=b;to=a}
+   else if(undir.get(b).size>undir.get(a).size){from=b;to=a}
+   rawPairs.add(from+'->'+to)
+  }
+  const tempOut=new Map(comp.map(t=>[t.id,[]]))
+  for(const k of rawPairs){const [u,v]=k.split('->').map(Number);tempOut.get(u).push(v)}
+  const color=new Map(),back=new Set()
+  const dfs=u=>{
+   color.set(u,1)
+   for(const v of tempOut.get(u)){
+    const st=color.get(v)||0
+    if(st===1)back.add(u+'->'+v)
+    else if(st===0)dfs(v)
+   }
+   color.set(u,2)
+  }
+  for(const t of [...comp].sort((a,b)=>tempOut.get(b.id).length-tempOut.get(a.id).length||a.id-b.id))if(!color.get(t.id))dfs(t.id)
+  for(const k of rawPairs){
+   if(back.has(k))continue
+   const [u,v]=k.split('->').map(Number)
+   if(u!==v){outAdj.get(u).add(v);inAdj.get(v).add(u)}
+  }
+  const indeg=new Map(comp.map(t=>[t.id,inAdj.get(t.id).size]))
+  const topo=[],q=comp.filter(t=>indeg.get(t.id)===0).map(t=>t.id)
+  while(q.length){
+   const u=q.shift();topo.push(u)
+   for(const v of outAdj.get(u)){const d=indeg.get(v)-1;indeg.set(v,d);if(d===0)q.push(v)}
+  }
+  for(const t of comp)if(!topo.includes(t.id))topo.push(t.id)
+  const layerOf=new Map()
+  for(const u of topo){
+   let lv=0
+   for(const p of inAdj.get(u))lv=Math.max(lv,(layerOf.get(p)??0)+1)
+   layerOf.set(u,lv)
+  }
+  for(const u of topo){
+   if(inAdj.get(u).size===0&&outAdj.get(u).size>0){
+    const minC=Math.min(...[...outAdj.get(u)].map(c=>layerOf.get(c)))
+    if(Number.isFinite(minC)&&minC>1)layerOf.set(u,minC-1)
+   }
+  }
+  const minL=Math.min(...layerOf.values()),maxL=Math.max(...layerOf.values())-minL
+  const layers=Array.from({length:maxL+1},()=>[])
+  for(const t of comp){const lv=layerOf.get(t.id)-minL;layerOf.set(t.id,lv);layers[lv].push(t)}
+  for(const row of layers)row.sort((a,b)=>undir.get(b.id).size-undir.get(a.id).size||a.id-b.id)
+  const indexMap=()=>{const m=new Map();for(const r of layers)r.forEach((t,i)=>m.set(t.id,i));return m}
+  for(let sweep=0;sweep<6;sweep++){
+   for(let l=1;l<layers.length;l++){
+    const idx=indexMap(),wt=new Map()
+    layers[l].forEach((t,pos)=>{
+     const nbs=[...undir.get(t.id)].filter(id=>layerOf.get(id)===l-1)
+     wt.set(t.id,nbs.length?nbs.reduce((s,id)=>s+idx.get(id),0)/nbs.length:pos)
+    })
+    layers[l].sort((a,b)=>wt.get(a.id)-wt.get(b.id)||idx.get(a.id)-idx.get(b.id))
+   }
+   for(let l=layers.length-2;l>=0;l--){
+    const idx=indexMap(),wt=new Map()
+    layers[l].forEach((t,pos)=>{
+     const nbs=[...undir.get(t.id)].filter(id=>layerOf.get(id)===l+1)
+     wt.set(t.id,nbs.length?nbs.reduce((s,id)=>s+idx.get(id),0)/nbs.length:pos)
+    })
+    layers[l].sort((a,b)=>wt.get(a.id)-wt.get(b.id)||idx.get(a.id)-idx.get(b.id))
+   }
+  }
+  const density=Array(Math.max(0,layers.length-1)).fill(0)
+  for(const [a,,b] of compEdges){
+   const lo=Math.min(layerOf.get(a),layerOf.get(b)),hi=Math.max(layerOf.get(a),layerOf.get(b))
+   for(let k=lo;k<hi;k++)density[k]++
+  }
+  const widths=layers.map(r=>Math.max(260,...r.map(t=>box(t).w)))
+  const heights=layers.map(r=>r.reduce((s,t,i)=>s+box(t).h+(i?baseGapY:0),0))
+  const maxH=Math.max(200,...heights)
+  let lx=0
+  for(let l=0;l<layers.length;l++){
+   let y=cursorY+Math.round((maxH-heights[l])/2)
+   for(const t of layers[l]){
+    const b=box(t)
+    placed.set(t.id,{x:Math.round(lx+(widths[l]-b.w)/2),y:Math.round(y)})
+    y+=b.h+baseGapY
+   }
+   lx+=widths[l]+baseGapX+(l<density.length?Math.min(180,Math.max(0,density[l]-2)*18):0)
+  }
+  cursorY+=maxH+baseGapY+48
+ }
+ if(isolated.length){
+  const cols=Math.max(2,Math.min(4,Math.ceil(Math.sqrt(isolated.length*1.5))))
+  let ix=0,iy=cursorY,col=0,rowH=0
+  for(const t of isolated){
+   const b=box(t)
+   if(col>=cols){ix=0;iy+=rowH+baseGapY;col=0;rowH=0}
+   placed.set(t.id,{x:Math.round(ix),y:Math.round(iy)})
+   ix+=b.w+Math.round(baseGapX*.75);rowH=Math.max(rowH,b.h);col++
+  }
+ }
+ return placed
+}
+
 function measureCards(repack=false,separate=false){
  const vis=visibleTables()
  const narrow=board.clientWidth<620
- const gapX=compact?92:Math.round(Math.min(180,Math.max(132,board.clientWidth*.125)))
- const gapY=compact?78:128
+ const wideSpace=layoutSpacing==='wide'
+ const gapX=compact?92:(wideSpace?196:Math.round(Math.min(180,Math.max(138,board.clientWidth*.125))))
+ const gapY=compact?78:(wideSpace?114:104)
  const limit=narrow?1:Math.max(3,Math.ceil(Math.sqrt(Math.max(1,vis.length)*1.5)))
  const maxRowWidth=Math.max(board.clientWidth*1.24,limit*((compact?305:365)+gapX)-gapX)
  const fields=vis.map(t=>card(t).querySelector('.fields'))
@@ -292,22 +425,34 @@ function measureCards(repack=false,separate=false){
   occupied.push(rect)
  }
  const incoming=existing.length?vis.filter(t=>!Number.isFinite(t.x)||!Number.isFinite(t.y)):vis
- let x=0,y=0,col=0
- if(separate&&occupied.length)y=Math.max(...occupied.map(b=>b.y+b.h))+Math.max(150,board.clientHeight*.41)
- for(const t of repack||separate?connectedOrder(incoming):incoming){
-  const rect=box(t)
-  while(true){
-   if(col>=limit||x>0&&x+rect.w>maxRowWidth){
-    x=0;col=0;y=Math.max(...occupied.map(b=>b.y+b.h))+gapY
-   }
-   rect.x=x;rect.y=y+(repack&&col%2&&!narrow?62:0)
-   const hit=occupied.find(b=>intersects(rect,b,compact?52:96))
-   if(!hit)break
-   x=hit.x+hit.w+gapX;col++
+ const useLayered=!narrow&&incoming.length>=3&&links.some(([a,,b])=>a!==b&&incoming.some(t=>t.id===a)&&incoming.some(t=>t.id===b))
+ if(incoming.length&&useLayered&&(repack||!existing.length)){
+  const layered=layeredArrange(incoming,gapX,gapY)
+  const baseY=occupied.length?Math.max(...occupied.map(b=>b.y+b.h))+Math.max(120,gapY):0
+  for(const t of incoming){
+   const pos=layered.get(t.id),rect=box(t)
+   rect.x=pos.x;rect.y=pos.y+baseY
+   t.x=rect.x;t.y=rect.y
+   occupied.push(rect)
   }
-  t.x=rect.x;t.y=rect.y
-  occupied.push(rect)
-  x+=rect.w+gapX;col++
+ }else{
+  let x=0,y=0,col=0
+  if(separate&&occupied.length)y=Math.max(...occupied.map(b=>b.y+b.h))+Math.max(150,board.clientHeight*.41)
+  for(const t of repack||separate?connectedOrder(incoming):incoming){
+   const rect=box(t)
+   while(true){
+    if(col>=limit||x>0&&x+rect.w>maxRowWidth){
+     x=0;col=0;y=Math.max(...occupied.map(b=>b.y+b.h))+gapY
+    }
+    rect.x=x;rect.y=y+(repack&&col%2&&!narrow?62:0)
+    const hit=occupied.find(b=>intersects(rect,b,compact?52:96))
+    if(!hit)break
+    x=hit.x+hit.w+gapX;col++
+   }
+   t.x=rect.x;t.y=rect.y
+   occupied.push(rect)
+   x+=rect.w+gapX;col++
+  }
  }
  for(const t of vis)moveCard(t,box(t).x,box(t).y)
 }
@@ -1002,16 +1147,73 @@ function port(t,index,right){
 function rightEdge(t,index,fallback){
  return card(t).classList.contains('split')?index>=Math.ceil(t.cols.length/2):fallback
 }
-function route(t,s,x,y,X,Y,same,r,e,laneOffset=0){
+function allocWireTrack(map,bucket,step=15,outward=false){
+ const count=map.get(bucket)||0
+ map.set(bucket,count+1)
+ if(outward)return count*step
+ if(count===0)return 0
+ const rank=Math.ceil(count/2)
+ return (count%2===1?1:-1)*rank*step
+}
+function samplePolyline(pts){
+ const segs=[];let total=0
+ for(let i=1;i<pts.length;i++){
+  const len=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])
+  if(len>.1){segs.push({a:pts[i-1],b:pts[i],start:total,len});total+=len}
+ }
+ return t=>{
+  if(!segs.length)return pts[0]
+  const target=Math.max(0,Math.min(1,t))*total
+  const seg=segs.find(s=>target<=s.start+s.len)||segs.at(-1)
+  const f=seg.len?(target-seg.start)/seg.len:0
+  return [seg.a[0]+(seg.b[0]-seg.a[0])*f,seg.a[1]+(seg.b[1]-seg.a[1])*f]
+ }
+}
+function sampleCubic(x0,y0,c1x,c1y,c2x,c2y,x1,y1){
+ return t=>{
+  const u=1-t
+  return [u**3*x0+3*u*u*t*c1x+3*u*t*t*c2x+t**3*x1,u**3*y0+3*u*u*t*c1y+3*u*t*t*c2y+t**3*y1]
+ }
+}
+function placeWebBadge(sample,pillW,pillH,placedBadges,cardBoxes){
+ const ts=[.5,.38,.62,.28,.72,.2,.8,.44,.56,.33,.67]
+ const dys=[0,-18,18,-34,34]
+ const ok=(cx,cy)=>{
+  const r={x:cx-pillW/2,y:cy-pillH/2,w:pillW,h:pillH}
+  for(const c of cardBoxes)if(intersects(r,c,5))return false
+  for(const p of placedBadges)if(intersects(r,p,4))return false
+  return true
+ }
+ for(const dy of dys){
+  for(const t of ts){
+   const [x,y]=sample(t),cy=y+dy
+   if(ok(x,cy)){placedBadges.push({x:x-pillW/2,y:cy-pillH/2,w:pillW,h:pillH});return [x,cy]}
+  }
+ }
+ const [fx,fy]=sample(.5)
+ for(let step=1;step<=10;step++){
+  for(const s of [1,-1]){
+   const cy=fy+s*step*(pillH+4)
+   const r={x:fx-pillW/2,y:cy-pillH/2,w:pillW,h:pillH}
+   if(!placedBadges.some(p=>intersects(r,p,3))){placedBadges.push(r);return [fx,cy]}
+  }
+ }
+ placedBadges.push({x:fx-pillW/2,y:fy-pillH/2,w:pillW,h:pillH})
+ return [fx,fy]
+}
+function route(t,s,x,y,X,Y,same,r,e,laneOffset=0,trackers=null){
  const vis=visibleTables()
+ const tr=trackers||{hTracks:new Map(),vTracks:new Map(),midTracks:new Map()}
  const bend=Math.min(90,Math.max(16,(board.clientWidth-Math.max(box(t).w,box(s).w))/2))
- const mid=(x+X)/2+laneOffset
+ const midShift=allocWireTrack(tr.midTracks,'m:'+Math.round((x+X)/100),12,false)
+ const mid=(x+X)/2+laneOffset+midShift*.45
  const direct=`M${x} ${y} C${mid} ${y} ${mid} ${Y} ${X} ${Y}`
- const directMid=[0.125*x+0.75*mid+0.125*X,(y+Y)/2]
+ const directSample=sampleCubic(x,y,mid,y,mid,Y,X,Y)
  if(same&&r===e){
   const side=r?1:-1
   let edge=r?Math.max(x,X):Math.min(x,X)
-  const span=(board.clientWidth<620?16:Math.min(54,bend))+Math.abs(laneOffset)
+  const vTrack=allocWireTrack(tr.vTracks,(r?'R:':'L:')+Math.round(edge/60),16,true)
+  const span=(board.clientWidth<620?16:Math.min(54,bend))+Math.abs(laneOffset)+vTrack
   const low=Math.min(y,Y),high=Math.max(y,Y)
   for(const c of vis){
    const b=box(c)
@@ -1019,27 +1221,32 @@ function route(t,s,x,y,X,Y,same,r,e,laneOffset=0){
    edge=r?Math.max(edge,b.x+b.w):Math.min(edge,b.x)
   }
   const m=edge+side*span
-  return {d:roundedPath([[x,y],[m,y],[m,Y],[X,Y]]),mid:[m,(y+Y)/2]}
+  const pts=[[x,y],[m,y],[m,Y],[X,Y]]
+  return {d:roundedPath(pts),mid:[m,(y+Y)/2],sample:samplePolyline(pts)}
  }
  const outside=same||r===e||r!==(X>x)
- const start=x+(r?32:-32)+laneOffset*.35,end=X+(e?32:-32)+laneOffset*.35
- const obstacles=vis.filter(c=>outside||c!==s&&c!==t).map(box).filter(c=>c.x<Math.max(start,end)&&c.x+c.w>Math.min(start,end))
- if(!obstacles.length)return {d:direct,mid:directMid}
+ const stubA=allocWireTrack(tr.vTracks,'pa:'+t.id+':'+(r?1:0),10,true)
+ const stubB=allocWireTrack(tr.vTracks,'pb:'+s.id+':'+(e?1:0),10,true)
+ const start=x+(r?28+stubA:-28-stubA),end=X+(e?28+stubB:-28-stubB)
+ const obstacles=vis.filter(c=>outside||c!==s&&c!==t).map(box).filter(c=>c.x<Math.max(start,end)+12&&c.x+c.w>Math.min(start,end)-12)
+ if(!obstacles.length)return {d:direct,mid:directSample(.5),sample:directSample}
  const blocked=outside||obstacles.some(c=>{
-  for(let i=1;i<20;i++){
-   const u=i/20,v=1-u
-   const cx=x*v**3+3*mid*u*v+X*u**3
-   const cy=y*v*v*(1+2*u)+Y*u*u*(1+2*v)
-   if(cx>c.x-8&&cx<c.x+c.w+8&&cy>c.y-8&&cy<c.y+c.h+8)return true
+  for(let i=1;i<24;i++){
+   const [cx,cy]=directSample(i/24)
+   if(cx>c.x-10&&cx<c.x+c.w+10&&cy>c.y-10&&cy<c.y+c.h+10)return true
   }
   return false
  })
- if(!blocked)return {d:direct,mid:directMid}
- const options=obstacles.flatMap(c=>[c.y-27-Math.abs(laneOffset)*.5,c.y+c.h+27+Math.abs(laneOffset)*.5])
+ if(!blocked)return {d:direct,mid:directSample(.5),sample:directSample}
+ const options=obstacles.flatMap(c=>[c.y-28,c.y+c.h+28])
  const distance=h=>Math.abs(h-y)+Math.abs(h-Y)
- const gap=options.sort((a,b)=>distance(a)-distance(b)).find(h=>obstacles.every(c=>h<=c.y-12||h>=c.y+c.h+12))
- if(gap===undefined)return {d:direct,mid:directMid}
- return {d:roundedPath([[x,y],[start,y],[start,gap],[end,gap],[end,Y],[X,Y]]),mid:[(start+end)/2,gap]}
+ const baseGap=options.sort((a,b)=>distance(a)-distance(b)).find(h=>obstacles.every(c=>h<=c.y-12||h>=c.y+c.h+12))
+ if(baseGap===undefined)return {d:direct,mid:directSample(.5),sample:directSample}
+ const hOff=allocWireTrack(tr.hTracks,'h:'+Math.round(baseGap/40),14,false)
+ const candGap=baseGap+hOff
+ const gap=obstacles.every(c=>candGap<=c.y-10||candGap>=c.y+c.h+10)?candGap:baseGap
+ const pts=[[x,y],[start,y],[start,gap],[end,gap],[end,Y],[X,Y]]
+ return {d:roundedPath(pts),mid:[(start+end)/2,gap],sample:samplePolyline(pts)}
 }
 function roundedPath(path){
  const [x,y]=path[0],[X,Y]=path.at(-1)
@@ -1056,6 +1263,10 @@ function draw(){
  const draft=$('draft')
  document.querySelectorAll('.more-port,.anchor').forEach(el=>el.remove())
  const pal=paletteFor()
+ const vis=visibleTables()
+ const cardBoxes=vis.map(box).filter(Boolean)
+ const trackers={hTracks:new Map(),vTracks:new Map(),midTracks:new Map()}
+ const placedBadges=[]
  const pairCounts=new Map(),pairSeen=new Map()
  for(const [a,,b] of links){
   const ta=get(a),tb=get(b)
@@ -1075,14 +1286,15 @@ function draw(){
   pairSeen.set(key,idxInPair+1)
   const totalInPair=pairCounts.get(key)||1
   const laneOffset=totalInPair>1?(idxInPair-(totalInPair-1)/2)*22:0
-  const {d,mid}=route(t,s,x,y,X,Y,same,r,e,laneOffset)
+  const {d,sample}=route(t,s,x,y,X,Y,same,r,e,laneOffset,trackers)
   const stroke=kind==='FED'?(isDark()?'#38c9db':'#1795ad'):pal[t.color][2]
   const pairs=linkedColumns(a,i,b,j)
   const cardRes=kind==='FED'?{label:'FED'}:linkCardinality(t,pairs.map(([m])=>m),s,pairs.map(([,n])=>n),true)
   if(cardRes.approx){bgCheckQueue.add(t.id);bgCheckQueue.add(s.id);scheduleBackgroundChecks()}
   const cardLabel=cardRes.label
   const pillW=cardLabel.length*7+14
-  return `<g class="wire" data-rel="${k}" fill="none"><path d="${d}" stroke="transparent" stroke-width="16"/><path class="stroke" d="${d}" stroke="${stroke}" stroke-width="2.4" ${preview&&!matches(a,i,b,j)?'stroke-dasharray="5 5"':''}/><g class="wire-badge" transform="translate(${mid[0]} ${mid[1]})"><rect x="${-pillW/2}" y="-10" width="${pillW}" height="20" rx="10" stroke="${stroke}" stroke-width="1.2"/><text text-anchor="middle" dy="3.5" fill="${stroke}">${esc(cardLabel)}</text></g></g>`
+  const [mx,my]=placeWebBadge(sample,pillW,20,placedBadges,cardBoxes)
+  return `<g class="wire" data-rel="${k}" fill="none"><path d="${d}" stroke="transparent" stroke-width="16"/><path class="halo" d="${d}"/><path class="stroke" d="${d}" stroke="${stroke}" stroke-width="2.4" ${preview&&!matches(a,i,b,j)?'stroke-dasharray="5 5"':''}/><g class="wire-badge" transform="translate(${mx.toFixed(1)} ${my.toFixed(1)})"><rect x="${-pillW/2}" y="-10" width="${pillW}" height="20" rx="10" stroke="${stroke}" stroke-width="1.2"/><text text-anchor="middle" dy="3.5" fill="${stroke}">${esc(cardLabel)}</text></g></g>`
  }).join('')
  if(draft)$('lines').append(draft)
  updateFocusDimming()
@@ -1102,7 +1314,17 @@ function exportDiagramSVG(){
  const borderColor=dark?'#2d334c':'#dcdfea'
  const textColor=dark?'#e8ecf8':'#22263b'
  const muteColor=dark?'#9aa3be':'#5c657e'
- const escXml=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&quot;').replaceAll('"','&quot;')
+ const escXml=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+ const cardBoxes=vis.map(box).filter(Boolean)
+ const trackers={hTracks:new Map(),vTracks:new Map(),midTracks:new Map()}
+ const placedBadges=[]
+ const pairCounts=new Map(),pairSeen=new Map()
+ for(const [a,,bId] of links){
+  const ta=get(a),tb=get(bId)
+  if(!ta||!tb||ta.hidden||tb.hidden)continue
+  const key=Math.min(a,bId)+':'+Math.max(a,bId)
+  pairCounts.set(key,(pairCounts.get(key)||0)+1)
+ }
  const wiresXml=links.map(([a,i,bId,j,kind])=>{
   const t=get(a),s=get(bId)
   if(!t||!s||t.hidden||s.hidden)return ''
@@ -1111,12 +1333,18 @@ function exportDiagramSVG(){
   const r=rightEdge(t,i,same||right.x>left.x),e=rightEdge(s,j,same||left.x>right.x)
   const x=left.x+(r?left.w:0),y=left.y+rowPosition(t,i).cy
   const X=right.x+(e?right.w:0),Y=right.y+rowPosition(s,j).cy
-  const {d,mid}=route(t,s,x,y,X,Y,same,r,e)
+  const key=Math.min(a,bId)+':'+Math.max(a,bId)
+  const idxInPair=pairSeen.get(key)||0
+  pairSeen.set(key,idxInPair+1)
+  const totalInPair=pairCounts.get(key)||1
+  const laneOffset=totalInPair>1?(idxInPair-(totalInPair-1)/2)*22:0
+  const {d,sample}=route(t,s,x,y,X,Y,same,r,e,laneOffset,trackers)
   const stroke=kind==='FED'?(dark?'#38c9db':'#1795ad'):pal[t.color][2]
   const pairs=linkedColumns(a,i,bId,j)
   const lbl=kind==='FED'?'FED':linkCardinality(t,pairs.map(([m])=>m),s,pairs.map(([,n])=>n),true).label
   const pw=lbl.length*7+14
-  return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="2.4"/><g transform="translate(${mid[0]} ${mid[1]})"><rect x="${-pw/2}" y="-10" width="${pw}" height="20" rx="10" fill="${cardBg}" stroke="${stroke}" stroke-width="1.2"/><text font-family="Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" text-anchor="middle" dy="3.5" fill="${stroke}">${escXml(lbl)}</text></g>`
+  const [mx,my]=placeWebBadge(sample,pw,20,placedBadges,cardBoxes)
+  return `<path d="${d}" fill="none" stroke="${bgColor}" stroke-width="6" stroke-linecap="round" opacity=".92"/><path d="${d}" fill="none" stroke="${stroke}" stroke-width="2.4"/><g transform="translate(${mx.toFixed(1)} ${my.toFixed(1)})"><rect x="${-pw/2}" y="-10" width="${pw}" height="20" rx="10" fill="${cardBg}" stroke="${stroke}" stroke-width="1.2"/><text font-family="Segoe UI,Arial,sans-serif" font-size="10.5" font-weight="700" text-anchor="middle" dy="3.5" fill="${stroke}">${escXml(lbl)}</text></g>`
  }).join('')
  const cardsXml=vis.map(t=>{
   const r=box(t),[hBg,hInk]=pal[t.color]
@@ -1252,6 +1480,19 @@ $('tables').onclick=e=>{
 $('lines').onclick=$('links').onclick=e=>{
  const el=e.target.closest('[data-rel]')
  if(el)showRelation(+el.dataset.rel)
+}
+$('lines').onpointerover=e=>{
+ const w=e.target.closest('.wire')
+ if(!w)return
+ $('lines').classList.add('hovering')
+ $('lines').querySelectorAll('.wire.hovered').forEach(el=>el.classList.remove('hovered'))
+ w.classList.add('hovered')
+}
+$('lines').onpointerout=e=>{
+ if(!e.relatedTarget?.closest?.('.wire')){
+  $('lines').classList.remove('hovering')
+  $('lines').querySelectorAll('.wire.hovered').forEach(el=>el.classList.remove('hovered'))
+ }
 }
 $('cards').onclick=e=>{
  const t=get(e.target.closest('article')?.dataset.id)
@@ -1668,9 +1909,10 @@ function hydrateExternalState(payload,opts={}){
  links=Array.isArray(data.links)?data.links.map(e=>e.slice()):[]
  notes=Array.isArray(data.notes)?data.notes.map(n=>({...n})):[]
  seq=data.seq||(Math.max(0,...tables.map(t=>t.id||0),...notes.map(n=>n.id||0))+1)
+ if(payload.spacing==='wide'||payload.spacing==='normal')layoutSpacing=payload.spacing
  upgradeSampleKeys(tables,links)
  for(const t of tables)DataIndexes.invalidate(t)
- render(false)
+ render(false,!!payload.autoLayout)
  if(!opts.keepView||frameMode!=='manual')home()
  return true
 }

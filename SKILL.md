@@ -23,11 +23,11 @@ Khi người dùng gửi file `.sql`, `.csv`, `.xlsx`, `.json` hoặc yêu cầu
 3. **Xuất 1 tệp HTML tương tác độc lập (`render`)**:
    - **Full Interactive App (`--mode app`, mặc định)**: Người dùng tải 1 tệp `.html` mở trên bất kỳ trình duyệt nào vẫn kéo thả bảng, phóng to/thu nhỏ, lọc bảng dữ liệu, đối chiếu cột, chạy thêm SQL trực tiếp.
      ```bash
-     node cli.cjs render schema.sql orders.csv users.xlsx --auto-link --theme dark --title "Order DB" --out erd_interactive.html --json
+     node cli.cjs render schema.sql orders.csv users.xlsx --auto-link --theme dark --spacing wide --title "Order DB" --out erd_interactive.html --json
      ```
-   - **Báo cáo nhẹ có sơ đồ SVG + Profiling + Cảnh báo khóa (`--mode report`)**:
+   - **Báo cáo nhẹ có sơ đồ SVG phân tầng chống đè dây + Hover Highlight + Profiling (`--mode report`)**:
      ```bash
-     node cli.cjs render dump.sql --mode report --theme light --out schema_report.html --json
+     node cli.cjs render dump.sql --mode report --layout layered --spacing wide --theme dark --out schema_report.html --json
      ```
    - **Nhận SQL/CSV qua `stdin` pipe**:
      ```bash

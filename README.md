@@ -78,8 +78,8 @@ node cli.cjs inspect schema.sql orders.csv users.xlsx --profile --suggest-links 
 # 2. Kiểm tra lỗi toàn vẹn khóa trước khi xuất (exit code 2 khi có lỗi với --strict)
 node cli.cjs check schema.sql orders.csv --auto-link --strict --json
 
-# 3. Xuất Full Interactive Web App HTML (1 tệp duy nhất, tự nối khóa, giao diện tối)
-node cli.cjs render schema.sql orders.csv users.xlsx --auto-link --theme dark --title "Shop DB" --out erd.html --json
+# 3. Xuất Full Interactive Web App HTML (1 tệp duy nhất, tự phân tầng chống đè dây, giao diện tối)
+node cli.cjs render schema.sql orders.csv users.xlsx --auto-link --layout layered --spacing wide --theme dark --title "Shop DB" --out erd.html --json
 
 # 4. Hoặc xuất Báo cáo nhẹ có SVG pan/zoom + Profiling + Cảnh báo khóa từ stdin pipe
 cat dump.sql | node cli.cjs render --stdin sql --mode report --structure-only --out report.html
@@ -118,6 +118,8 @@ cat top_users.csv | datamap push --stdin csv --name "top_users" --mode merge
 - **Dùng chung mọi dự án trên máy (Global Skill)**: Chạy `npm link` một lần và copy tệp `SKILL.md` vào `~/.agents/skills/datamap-cli/SKILL.md`. Từ đó ở bất kỳ repo nào bạn chỉ cần nhắn *"dùng DataMap vẽ ERD các tệp SQL/CSV này ra HTML"* hoặc *"đối chiếu 2 tệp CSV và xuất báo cáo HTML"*, Antigravity sẽ tự chạy `datamap inspect` → `datamap check` → `datamap render`.
 
 ![Báo cáo HTML độc lập 1 tệp xuất từ DataMap CLI chế độ tối kèm sơ đồ SVG và Thống kê cột](docs/cli-report.png)
+
+![Bố cục phân tầng tự động chống đè dây & tách làn cho sơ đồ phức tạp 12 bảng / 16 khóa ngoại](docs/layered-layout.png)
 
 > **Mã thoát (Exit Codes)**: `0` thành công · `1` lỗi cú pháp/tham số/tệp · `2` phát hiện lỗi khóa (`check --strict`) hoặc phát hiện lệch dữ liệu (`compare --strict`).
 
